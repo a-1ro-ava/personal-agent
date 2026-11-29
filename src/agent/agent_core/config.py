@@ -34,7 +34,15 @@ class Settings:
     web_search_enabled: bool
     web_search_model: str
     image_model: str
+    router_model: str
+    light_model: str
+    writing_model: str
+    router_min_confidence: float
 
+    @property
+    def routing_enabled(self) -> bool:
+        """Per-turn model routing needs the Decision deployment and at least one alternative model."""
+        return bool(self.router_model and (self.light_model or self.writing_model))
     @property
     def illustrations_enabled(self) -> bool:
         """Illustrations need an image deployment and Blob Storage to keep the generated PNGs."""
@@ -82,4 +90,8 @@ class Settings:
             web_search_enabled=_env("WEB_SEARCH_ENABLED", "true").lower() not in ("0", "false", "no"),
             web_search_model=_env("WEB_SEARCH_MODEL_DEPLOYMENT_NAME"),
             image_model=_env("IMAGE_MODEL_DEPLOYMENT_NAME"),
+            router_model=_env("ROUTER_MODEL_DEPLOYMENT_NAME"),
+            light_model=_env("LIGHT_MODEL_DEPLOYMENT_NAME"),
+            writing_model=_env("WRITING_MODEL_DEPLOYMENT_NAME"),
+            router_min_confidence=float(_env("ROUTER_MIN_CONFIDENCE", "0.6") or 0),
         )

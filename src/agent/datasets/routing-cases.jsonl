@@ -1,0 +1,60 @@
+{"id": "light-01", "expected": "light", "text": "おはよう"}
+{"id": "light-02", "expected": "light", "text": "今日の新着を教えて"}
+{"id": "light-03", "expected": "light", "text": "昨日収集された記事は何件ある？"}
+{"id": "light-04", "expected": "light", "text": "登録している収集対象の一覧を見せて"}
+{"id": "light-05", "expected": "light", "text": "候補 cand-7f3a を承認します"}
+{"id": "light-06", "expected": "light", "text": "その候補は却下で"}
+{"id": "light-07", "expected": "light", "text": "この RSS を収集対象に追加できるか見て: https://example.com/feed.xml"}
+{"id": "light-08", "expected": "light", "text": "RAG って何の略？"}
+{"id": "light-09", "expected": "light", "text": "Foundry IQ の正式名称を一言で"}
+{"id": "light-10", "expected": "light", "text": "ありがとう、助かりました"}
+{"id": "light-11", "expected": "light", "text": "2つ目の記事の公開日はいつ？", "previous": "新着は3件です。1. Azure AI Foundry の更新 (11/27) 2. Agent Framework 1.17 リリース 3. arXiv: マルチエージェント評価"}
+{"id": "light-12", "expected": "light", "text": "そのURLをもう一度教えて", "previous": "出典: Agent Framework 1.17 リリースノート (https://github.com/microsoft/agent-framework/releases)"}
+{"id": "light-13", "expected": "light", "text": "GitHub Releases の収集は毎朝何時に動いている？"}
+{"id": "light-14", "expected": "light", "text": "arXiv の cs.CL を収集対象に提案して"}
+{"id": "light-15", "expected": "light", "text": "今週の新着から Azure 関連だけ抜き出して一覧にして"}
+{"id": "light-16", "expected": "light", "text": "OK"}
+{"id": "light-17", "expected": "light", "text": "What's new today?"}
+{"id": "light-18", "expected": "light", "text": "MCP の正式名称は？"}
+{"id": "light-19", "expected": "light", "text": "さっきの候補 ID は何だっけ", "previous": "収集対象の候補を作成しました (候補ID: cand-91bc)。登録してよければ「承認します」と返信してください。"}
+{"id": "light-20", "expected": "light", "text": "今日の天気みたいな雑談もできる？"}
+{"id": "writing-01", "expected": "writing", "text": "今週集めた記事をもとに、生成AI規制の動向をまとめたHTMLレポートを作って"}
+{"id": "writing-02", "expected": "writing", "text": "さっきの結果を図解して"}
+{"id": "writing-03", "expected": "writing", "text": "この内容を上司向けに 300 字で要約して", "previous": "Agent Framework 1.17 ではミドルウェアの metadata 共有、ツールの実行前フック、ストリーミングの結果フックが追加され、..."}
+{"id": "writing-04", "expected": "writing", "text": "今週のニュースをダイジェストにまとめて、レポートとして保存して"}
+{"id": "writing-05", "expected": "writing", "text": "次の英語記事を自然な日本語に翻訳して: Microsoft announced new capabilities for agents in Foundry, including hosted agents and managed evaluation."}
+{"id": "writing-06", "expected": "writing", "text": "この箇条書きを読みやすい文章に書き直して: ・料金改定 ・新リージョン追加 ・プレビュー機能のGA"}
+{"id": "writing-07", "expected": "writing", "text": "チーム共有用に、今月の AI エージェント関連トピックのニュースレター原稿を書いて"}
+{"id": "writing-08", "expected": "writing", "text": "さっきの比較結果をイラストにまとめて", "previous": "3社の比較: A社は価格、B社は機能、C社はガバナンスで優位です。"}
+{"id": "writing-09", "expected": "writing", "text": "社内勉強会のスライド構成案を、さっきの調査内容から作って", "previous": "調査結果: ホスト型エージェントの採用が増えており、評価と監視の仕組みが差別化要因になっています。"}
+{"id": "writing-10", "expected": "writing", "text": "この回答をもっと丁寧な敬語のメール文にして", "previous": "結論: 来月から料金が改定されます。影響は軽微です。"}
+{"id": "writing-11", "expected": "writing", "text": "今日の新着3件をそれぞれ2〜3行で要約して"}
+{"id": "writing-12", "expected": "writing", "text": "Write an executive summary of this week's collected articles about AI agents."}
+{"id": "writing-13", "expected": "writing", "text": "レポートの見出し構成を整えて、結論を冒頭に移して書き直して"}
+{"id": "writing-14", "expected": "writing", "text": "この記事の要点を、初心者向けにやさしい言葉で説明する文章にして", "previous": "記事: ベクトル検索とキーワード検索を組み合わせたハイブリッド検索で、再ランキングを使うと精度が上がる..."}
+{"id": "writing-15", "expected": "writing", "text": "調査結果を絵にして"}
+{"id": "writing-16", "expected": "writing", "text": "ブログ記事の下書きを書いて。テーマは『個人用情報収集エージェントを作ってみた』"}
+{"id": "writing-17", "expected": "writing", "text": "この英語の論文要旨を日本語にして、3行の要約もつけて", "previous": "Abstract: We propose a decision-scoring model that returns calibrated probabilities over fixed answer options..."}
+{"id": "writing-18", "expected": "writing", "text": "今週分の調査をまとめて HTML レポートに保存して"}
+{"id": "writing-19", "expected": "writing", "text": "仕組みを図にして説明して"}
+{"id": "writing-20", "expected": "writing", "text": "2の要約でお願い", "previous": "どちらにしますか? 1. 複数ソースを横断した詳細な比較調査 2. 今週の記事の簡単な要約"}
+{"id": "deep-01", "expected": "deep", "text": "主要クラウド3社のAIエージェント基盤を、価格・機能・ガバナンスの観点で複数ソースから比較分析して"}
+{"id": "deep-02", "expected": "deep", "text": "1でお願い", "previous": "どちらにしますか? 1. 複数ソースを横断した詳細な比較調査 2. 今週の記事の簡単な要約"}
+{"id": "deep-03", "expected": "deep", "text": "過去3か月に集めた記事から、RAG の評価手法のトレンドがどう変化したか考察して"}
+{"id": "deep-04", "expected": "deep", "text": "社内ナレッジ検索に Foundry IQ と自前の Azure AI Search のどちらを使うべきか、根拠を挙げて検討して"}
+{"id": "deep-05", "expected": "deep", "text": "このエージェントの運用コストを半分にするための改善計画を立てて"}
+{"id": "deep-06", "expected": "deep", "text": "マルチエージェントのオーケストレーション手法について、論文と実装事例を横断して深掘り調査して"}
+{"id": "deep-07", "expected": "deep", "text": "なぜ最近ホスト型エージェントが注目されているのか、背景と各社の動きを調べて分析して"}
+{"id": "deep-08", "expected": "deep", "text": "LangGraph、Agent Framework、Semantic Kernel を、移行コストと将来性の観点で比較評価して"}
+{"id": "deep-09", "expected": "deep", "text": "収集した記事の中で、互いに矛盾している主張を探して、どちらが正しそうか検証して"}
+{"id": "deep-10", "expected": "deep", "text": "来年に向けて、自分が追うべき AI 技術テーマの優先順位を、根拠付きで提案して"}
+{"id": "deep-11", "expected": "deep", "text": "EU AI Act が日本企業の生成AI活用に与える影響を、規制文書と解説記事を突き合わせて整理して"}
+{"id": "deep-12", "expected": "deep", "text": "Investigate how AI agent evaluation practices differ across major vendors, using multiple sources, and analyze the trade-offs."}
+{"id": "deep-13", "expected": "deep", "text": "この方針で本当に大丈夫か、リスクと代替案も含めて検討して", "previous": "提案: 収集対象を倍に増やし、トピックグラフを毎日再生成します。"}
+{"id": "deep-14", "expected": "deep", "text": "ベクトル検索の精度が落ちている原因の仮説を立てて、収集データの傾向から検証して"}
+{"id": "deep-15", "expected": "deep", "text": "オープンウェイトモデルと商用APIモデルの使い分け戦略を、性能・コスト・ライセンスの観点で分析して"}
+{"id": "deep-16", "expected": "deep", "text": "競合する3つの記事の主張を比較して、市場の今後の方向性を予測して"}
+{"id": "deep-17", "expected": "deep", "text": "その中で一番有望なのはどれか、追加で調べたうえで判断して", "previous": "候補技術: A. 小型モデルの蒸留 B. 推論時スケーリング C. 検索拡張の高度化"}
+{"id": "deep-18", "expected": "deep", "text": "個人向け情報収集エージェントの次の半年のロードマップを、技術動向を踏まえて設計して"}
+{"id": "deep-19", "expected": "deep", "text": "AI エージェントのセキュリティ脅威を体系的に洗い出して、対策の優先度をつけて"}
+{"id": "deep-20", "expected": "deep", "text": "arXiv と GitHub の両方から、長文コンテキスト活用の最新手法を調べて実用性を比較して"}

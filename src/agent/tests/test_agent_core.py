@@ -4,13 +4,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import importlib.util
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from agent_framework import AgentResponse, AgentSession, Content, FunctionInvocationContext, Message
 
-from agent_core.activity_log import LAST_USER_TEXT_KEY, extract_activity
+from agent_core.activity_log import LAST_USER_TEXT_KEY, ROUTING_METADATA_KEY, ActivityLoggingMiddleware, extract_activity
 from agent_core.config import Settings
 from agent_core.history import drop_unpaired_tool_calls
 from agent_core.illustrations import (
@@ -22,6 +25,7 @@ from agent_core.illustrations import (
 )
 from agent_core.knowledge import KnowledgeClient, format_retrieval
 from agent_core.reports import normalize_image_blob_name, render_report_html
+from agent_core.routing import ModelRoutingMiddleware, RouterError, build_request, decision_endpoint, parse_choice
 from agent_core.store import candidate_id, decide_proposal
 from agent_core.tools import Services, build_tools, confirmation_matches
 from agent_core.web_research import WebResearcher, WebResearchError, is_rate_limited
@@ -348,3 +352,105 @@ def test_report_embeds_only_generated_illustrations():
     assert normalize_image_blob_name("artifacts/images/2026/11/26/a.png", "artifacts") == "images/2026/11/26/a.png"
     for bad in ("reports/2026/11/26/a.html", "images/2026/11/26/../../x.png", "images/a.png", "content/images/2026/11/26/a.png"):
         assert normalize_image_blob_name(bad, "artifacts") is None
+
+
+class _FakeRouter:
+    def __init__(self, result: tuple[str, float] | Exception) -> None:
+        self.result = result
+        self.calls: list[tuple[str, str]] = []
+
+    async def classify(self, user_text: str, previous: str = "") -> tuple[str, float]:
+        self.calls.append((user_text, previous))
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def _routing(result: tuple[str, float] | Exception) -> tuple[ModelRoutingMiddleware, _FakeRouter]:
+    router = _FakeRouter(result)
+    tiers = {"light": "luna", "writing": "terra", "deep": "sol"}
+    return ModelRoutingMiddleware(router, tiers, "sol", min_confidence=0.6), router  # type: ignore[arg-type]
+
+
+def test_decision_request_and_response_shapes():
+    assert decision_endpoint("https://acct.services.ai.azure.com/api/projects/proj") == "https://acct.services.ai.azure.com/providers/microsoft/v1/systemone"
+    body = build_request("decision-1.1", " 今日の新着は? ", "x" * 2000)
+    assert body["model"] == "decision-1.1"
+    assert body["state"] == {"latest_user_message": "今日の新着は?", "previous_assistant_message": "x" * 1500}
+    assert set(body["questions"]["tier"]["criteria"]) == {"light", "writing", "deep", "cannot_tell"}
+    assert parse_choice({"answers": {"tier": {"type": "choice", "choice": "writing", "confidence": 0.91}}}) == ("writing", 0.91)
+    assert parse_choice({"answers": {"tier": {"choice": "light", "probabilities": {"light": 0.7}}}}) == ("light", 0.7)
+    with pytest.raises(RouterError):
+        parse_choice({"answers": {"tier": {"choice": "other", "confidence": 1.0}}})
+
+
+@pytest.mark.parametrize(
+    ("result", "expected", "reason"),
+    [
+        (("light", 0.95), "luna", "routed"),
+        (("writing", 0.8), "terra", "routed"),
+        (("deep", 0.99), "sol", "routed"),
+        (("light", 0.4), "sol", "low_confidence"),
+        (("cannot_tell", 0.9), "sol", "abstain"),
+        (RouterError("503"), "sol", "error"),
+    ],
+)
+async def test_routing_picks_tier_model_or_falls_back_to_default(result, expected, reason):
+    middleware, router = _routing(result)
+    messages = [
+        Message(role="user", contents=[Content.from_text("AIエージェントの動向を比較して")]),
+        Message(role="assistant", contents=[Content.from_text("1. 詳細レポート 2. 要約")]),
+        Message(role="user", contents=[Content.from_text("1でお願い")]),
+    ]
+    context = type("Ctx", (), {"messages": messages, "options": {"store": False}, "metadata": {}})()
+    called = []
+
+    async def call_next() -> None:
+        called.append(context.options)
+
+    await middleware.process(context, call_next)  # type: ignore[arg-type]
+    assert called == [{"store": False, "model": expected}]
+    assert router.calls == [("1でお願い", "1. 詳細レポート 2. 要約")]
+    assert context.metadata[ROUTING_METADATA_KEY]["reason"] == reason
+
+
+class _FakeStore:
+    def __init__(self) -> None:
+        self.turns: list[dict] = []
+
+    async def add_conversation_turn(self, session_id, user_text, response_text, tool_calls, *, routing=None) -> None:
+        self.turns.append({"user": user_text, "response": response_text, "routing": routing})
+
+
+async def test_routing_decision_is_saved_with_the_conversation_turn():
+    store = _FakeStore()
+    logging_mw = ActivityLoggingMiddleware(store)  # type: ignore[arg-type]
+    routing_mw, _ = _routing(("writing", 0.97))
+    attrs = {"messages": [Message(role="user", contents=[Content.from_text("要約して")])], "options": None, "metadata": {}, "session": None, "stream": False, "result": None}
+    context = type("Ctx", (), attrs)()
+
+    async def final() -> None:
+        context.result = AgentResponse(messages=[Message(role="assistant", contents=[Content.from_text("要約です")])])
+
+    await logging_mw.process(context, lambda: routing_mw.process(context, final))  # type: ignore[arg-type]
+    await asyncio.gather(*logging_mw._pending)
+    assert store.turns == [{"user": "要約して", "response": "要約です", "routing": {"model": "terra", "reason": "routed", "tier": "writing", "confidence": 0.97}}]
+
+
+def test_routing_eval_recommends_middle_of_best_plateau_above_floor():
+    spec = importlib.util.spec_from_file_location("eval_routing", Path(__file__).resolve().parents[3] / "scripts" / "eval_routing.py")
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    results = [
+        {"expected": "writing", "tier": "writing", "confidence": 0.39},
+        {"expected": "deep", "tier": "deep", "confidence": 0.99},
+        {"expected": "light", "tier": "writing", "confidence": 0.95},
+        {"expected": "deep", "tier": "light", "confidence": 0.55},
+    ]
+    rows = [module.evaluate_threshold(results, t) for t in (0.3, 0.5, 0.6, 0.7, 0.8, 0.9)]
+    by_threshold = {row["threshold"]: row for row in rows}
+    assert by_threshold[0.5]["quality_risk"] == 0.25  # deep answered by light
+    assert by_threshold[0.6]["quality_risk"] == 0.0 and by_threshold[0.6]["extra_cost"] == 0.25
+    assert by_threshold[0.9]["lateral"] == 0.25  # light answered by writing
+    # 0.3 is excluded by the floor and 0.5 by quality risk; 0.6-0.9 tie, so the plateau middle (lower) wins.
+    assert module.recommend(rows, 0.02, 0.5)["threshold"] == 0.7

@@ -12,7 +12,7 @@ ms.topic: overview
 | 構成要素                                                       | 実装                                                                 | リージョン |
 |----------------------------------------------------------------|----------------------------------------------------------------------|------------|
 | エージェント                                                   | Microsoft Agent Framework (Python) / Foundry Hosted Agent            | East US 2  |
-| モデル                                                         | `gpt-6.1-sol` (応答)、`gpt-5.4-mini` (検索計画)、`gpt-5.4-mini-search` (Web検索サブエージェント)、`gpt-image-2` (図解)、`text-embedding-3-large` | East US 2  |
+| モデル                                                         | `decision-1.1` (Microsoft-Decision-1.1、ターンごとのモデル振り分け)、`gpt-6.1-sol` (深い調査・既定)、`gpt-6-luna` (軽い依頼)、`gpt-5.6-terra` (文章作成・図解)、`gpt-5.4-mini` (検索計画)、`gpt-5.4-mini-search` (Web検索サブエージェント)、`gpt-image-2` (図解)、`text-embedding-3-large` | East US 2  |
 | 情報検索基盤                                                   | Foundry IQ (サーバーレス Azure AI Search) のナレッジベース            | Japan East |
 | 原本・正規化コンテンツ・HTMLレポート・図解                     | Azure Blob Storage (`raw` / `content` / `artifacts`)                 | Japan East |
 | 収集対象・メタデータ・ログ・候補                               | Azure Cosmos DB (サーバーレス)                                       | Japan East |
@@ -31,11 +31,38 @@ ms.topic: overview
 
 [Functions 07:00 JST] チャンク数が前回生成時の 1.5 倍以上 ─▶ topic-graph-build でトピックを再生成し切り替え
 
-[Hosted Agent] ユーザー ─▶ explore_topics (トピックグラフ) ─▶ search_knowledge (通常検索)
+[Hosted Agent] ユーザー ─▶ ModelRoutingMiddleware (Microsoft-Decision-1.1 で Luna / Terra / Sol を選択)
+                        ─▶ explore_topics (トピックグラフ) ─▶ search_knowledge (通常検索)
                         ─▶ web_research (検索専用モデルで Web 検索し要約) ─▶ 回答 (出典付き) ─▶ save_html_report (artifacts/)
                         ─▶ 「絵にして」と明示されたときだけ generate_illustration (gpt-image-2) ─▶ 会話に画像表示 + artifacts/images/
                         ─▶ propose_source_candidate ─▶ ユーザー承認 ─▶ approve_source_candidate ─▶ sources
 ```
+
+応答モデルはターンごとに `ModelRoutingMiddleware` が選びます。ユーザーの最新メッセージと直前の回答の末尾を `ROUTER_MODEL_DEPLOYMENT_NAME` (既定 `decision-1.1`、モデルは Microsoft-Decision-1.1) の Decision API (`/providers/microsoft/v1/systemone`) に `choice` 質問として送り、選ばれた区分のデプロイでそのターンを実行します。
+
+| 区分      | 依頼の例                                                     | デプロイ                                                  |
+|-----------|--------------------------------------------------------------|-----------------------------------------------------------|
+| `light`   | 雑談、短い事実確認、新着一覧、収集対象の提案・承認、短い追加質問 | `LIGHT_MODEL_DEPLOYMENT_NAME` (`gpt-6-luna`)              |
+| `writing` | レポート・要約・文書の作成や書き直し、翻訳、図解               | `WRITING_MODEL_DEPLOYMENT_NAME` (`gpt-5.6-terra`)         |
+| `deep`    | 複数の情報源にまたがる深掘り調査、比較・動向分析、計画立案     | `AZURE_AI_MODEL_DEPLOYMENT_NAME` (`gpt-6.1-sol`)          |
+
+確信度が `ROUTER_MIN_CONFIDENCE` (既定 0.6) 未満のとき、`cannot_tell` が選ばれたとき、Decision API の呼び出しに失敗したときは `AZURE_AI_MODEL_DEPLOYMENT_NAME` で応答します。Decision API はアカウントのエンドポイントで呼び出すため、postdeploy フックがエージェント ID に `Cognitive Services User` を付与します。`ROUTER_MODEL_DEPLOYMENT_NAME` が空の場合、振り分けは無効です。
+
+各ターンの振り分け結果は、Cosmos DB の `conversations` の `routing` フィールドに `{model, reason, tier, confidence}` として記録されます。`reason` は `routed` (区分どおり)、`low_confidence`、`abstain` (`cannot_tell`)、`unmapped`、`error`、`empty` のいずれかです。
+
+振り分けの精度は [src/agent/datasets/routing-cases.jsonl](src/agent/datasets/routing-cases.jsonl) (区分ごとに 20 件の正解付き依頼) で評価します。
+
+```powershell
+.\src\agent\.venv\Scripts\python.exe scripts\eval_routing.py --thresholds 0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.95
+```
+
+スクリプトは各依頼を `decision-1.1` で 1 回ずつ分類し、エージェントと同じ判定 (`choose_model`) をしきい値ごとに再現して、正解率、`quality_risk` (期待より弱いモデルが応答した割合)、`extra_cost` (軽い依頼を既定モデルが応答した割合) を表示します。推奨値は、`quality_risk` が 2% 以下で正解率が最も高いしきい値の範囲の中央で、0.5 未満は推奨しません。結果は `src/agent/results/` (Git 対象外) に JSON で保存されます。
+
+2026-11-29 の評価結果は次のとおりです。
+
+* 分類そのものは 60 件すべて正解 (100%)
+* しきい値 0.5〜0.8 で正解率 96.7%、`quality_risk` 0%。推奨値は 0.6 で、既定値のまま
+* 確信度が低く既定モデルに回ったのは「今日の新着3件をそれぞれ2〜3行で要約して」(writing、0.39) と「OK」(light、0.41) の 2 件で、コストが増えるだけで品質は下がりません
 
 Web 検索は `web_research` ツールが専用デプロイ (`WEB_SEARCH_MODEL_DEPLOYMENT_NAME`) のサブエージェントで実行し、出典付きの要約だけを応答モデルへ返します。検索結果の大量のトークンが応答モデルのレート制限 (TPM) を消費しないようにするためです。429 は指数バックオフで再試行します。`WEB_SEARCH_MODEL_DEPLOYMENT_NAME` が空の場合は応答モデル自身が Web 検索します。
 

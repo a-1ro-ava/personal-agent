@@ -26,6 +26,7 @@ from agent_core.illustrations import IllustrationDisplayMiddleware, Illustration
 from agent_core.instructions import INSTRUCTIONS
 from agent_core.knowledge import KnowledgeClient
 from agent_core.reports import ReportWriter
+from agent_core.routing import DecisionRouter, ModelRoutingMiddleware, decision_endpoint
 from agent_core.store import Store
 from agent_core.tools import Services, build_tools
 from agent_core.web_research import WebResearcher
@@ -73,7 +74,7 @@ def build_agent(settings: Settings) -> Agent:
             )
         )
     logger.info(
-        "capabilities: knowledge=%s topic_graph=%s store=%s reports=%s web_search=%s web_search_model=%s illustrations=%s",
+        "capabilities: knowledge=%s topic_graph=%s store=%s reports=%s web_search=%s web_search_model=%s illustrations=%s routing=%s",
         settings.knowledge_enabled,
         settings.topic_graph_enabled,
         settings.store_enabled,
@@ -81,8 +82,21 @@ def build_agent(settings: Settings) -> Agent:
         settings.web_search_enabled,
         settings.web_search_model if researcher else "(main model)",
         settings.image_model if illustrator else "(disabled)",
+        f"{settings.router_model} -> light={settings.light_model or '-'} writing={settings.writing_model or '-'} deep={settings.model}"
+        if settings.routing_enabled
+        else "(disabled)",
     )
     middleware: list[Any] = [HistoryRepairMiddleware(), ActivityLoggingMiddleware(services.store)]
+    if settings.routing_enabled:
+        router = DecisionRouter(decision_endpoint(settings.project_endpoint), settings.router_model, async_credential)
+        middleware.append(
+            ModelRoutingMiddleware(
+                router,
+                {"light": settings.light_model, "writing": settings.writing_model, "deep": settings.model},
+                settings.model,
+                min_confidence=settings.router_min_confidence,
+            )
+        )
     if illustrator is not None:
         middleware.append(IllustrationDisplayMiddleware(illustrator))
     return Agent(

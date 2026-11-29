@@ -8,3 +8,4 @@ local.settings.json
 .python_packages/
 .foundry-iq/
 src/functions/vendor/
+src/agent/results/

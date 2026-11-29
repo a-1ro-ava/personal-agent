@@ -182,18 +182,28 @@ class Store:
         return {"result": "rejected", "candidateId": cid}
 
     # -- logs ----------------------------------------------------------------------------
-    async def add_conversation_turn(self, session_id: str, user_text: str, response_text: str, tool_calls: list[dict[str, Any]]) -> None:
-        await self._c["conversations"].upsert_item(
-            {
-                "id": str(uuid.uuid4()),
-                "sessionId": session_id,
-                "timestamp": utc_now(),
-                "userText": user_text[:8000],
-                "responseText": response_text[:16000],
-                "toolCalls": tool_calls[:30],
-                "ttl": LOG_TTL_SECONDS,
-            }
-        )
+    async def add_conversation_turn(
+        self,
+        session_id: str,
+        user_text: str,
+        response_text: str,
+        tool_calls: list[dict[str, Any]],
+        *,
+        routing: dict[str, Any] | None = None,
+    ) -> None:
+        item: dict[str, Any] = {
+            "id": str(uuid.uuid4()),
+            "sessionId": session_id,
+            "timestamp": utc_now(),
+            "userText": user_text[:8000],
+            "responseText": response_text[:16000],
+            "toolCalls": tool_calls[:30],
+            "ttl": LOG_TTL_SECONDS,
+        }
+        if routing:
+            # {model, reason, tier, confidence} from ModelRoutingMiddleware.
+            item["routing"] = routing
+        await self._c["conversations"].upsert_item(item)
 
     async def add_web_search_log(self, session_id: str, user_text: str, queries: list[str], urls: list[dict[str, str]]) -> None:
         await self._c["searchlogs"].upsert_item(

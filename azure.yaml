@@ -39,6 +39,35 @@ services:
               sku:
                 name: GlobalStandard
                 capacity: 250
+            # Per-turn model routing (agent_core/routing.py): Microsoft-Decision-1.1 classifies the
+            # request and the turn runs on gpt-6-luna (light), gpt-5.6-terra (writing) or gpt-6.1-sol (deep).
+            - name: gpt-6-luna
+              model:
+                format: OpenAI
+                name: gpt-6-luna
+                version: "2026-09-22"
+              sku:
+                name: GlobalStandard
+                capacity: 200
+            # gpt-6.1-terra is not offered in East US 2 (GlobalStandard / DataZoneStandard); use 5.6 until it is.
+            - name: gpt-5.6-terra
+              model:
+                format: OpenAI
+                name: gpt-5.6-terra
+                version: "2026-07-09"
+              sku:
+                name: GlobalStandard
+                capacity: 200
+            # Decision API (/providers/microsoft/v1/systemone); capacity is requests per minute.
+            # Deployment names cannot contain the reserved word "microsoft".
+            - name: decision-1.1
+              model:
+                format: Microsoft
+                name: Microsoft-Decision-1.1
+                version: "1"
+              sku:
+                name: GlobalStandard
+                capacity: 60
             - name: gpt-5.4-mini
               model:
                 format: OpenAI
@@ -92,6 +121,10 @@ services:
         env:
             PYTHONNOUSERSITE: "1"
             AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
+            ROUTER_MODEL_DEPLOYMENT_NAME: decision-1.1
+            LIGHT_MODEL_DEPLOYMENT_NAME: gpt-6-luna
+            WRITING_MODEL_DEPLOYMENT_NAME: gpt-5.6-terra
+            ROUTER_MIN_CONFIDENCE: "0.6"
             WEB_SEARCH_MODEL_DEPLOYMENT_NAME: gpt-5.4-mini-search
             IMAGE_MODEL_DEPLOYMENT_NAME: gpt-image-2
             SEARCH_ENDPOINT: ${SEARCH_ENDPOINT}

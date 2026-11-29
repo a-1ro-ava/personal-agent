@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 LAST_USER_TEXT_KEY = "pa_last_user_text"
 SESSION_ID_KEY = "pa_session_id"
 ILLUSTRATION_COUNT_KEY = "pa_illustrations_this_turn"
+# Set in AgentContext.metadata by ModelRoutingMiddleware (agent_core/routing.py).
+ROUTING_METADATA_KEY = "pa_routing"
 
 
 def last_user_text(messages: list[Message]) -> str:
@@ -96,7 +98,7 @@ class ActivityLoggingMiddleware(AgentMiddleware):
 
         if context.stream:
             async def _on_result(response: AgentResponse) -> AgentResponse:
-                self._schedule(session_id, user_text, response)
+                self._schedule(session_id, user_text, response, context.metadata.get(ROUTING_METADATA_KEY))
                 return response
 
             context.stream_result_hooks.append(_on_result)
@@ -104,20 +106,20 @@ class ActivityLoggingMiddleware(AgentMiddleware):
         else:
             await call_next()
             if isinstance(context.result, AgentResponse):
-                self._schedule(session_id, user_text, context.result)
+                self._schedule(session_id, user_text, context.result, context.metadata.get(ROUTING_METADATA_KEY))
 
-    def _schedule(self, session_id: str, user_text: str, response: AgentResponse) -> None:
+    def _schedule(self, session_id: str, user_text: str, response: AgentResponse, routing: dict[str, Any] | None = None) -> None:
         if self._store is None:
             return
-        task = asyncio.create_task(self._write(session_id, user_text, response))
+        task = asyncio.create_task(self._write(session_id, user_text, response, routing))
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
 
-    async def _write(self, session_id: str, user_text: str, response: AgentResponse) -> None:
+    async def _write(self, session_id: str, user_text: str, response: AgentResponse, routing: dict[str, Any] | None) -> None:
         assert self._store is not None
         try:
             activity = extract_activity(response)
-            await self._store.add_conversation_turn(session_id, user_text, response.text or "", activity["toolCalls"])
+            await self._store.add_conversation_turn(session_id, user_text, response.text or "", activity["toolCalls"], routing=routing)
             if activity["queries"] or activity["urls"]:
                 await self._store.add_web_search_log(session_id, user_text, activity["queries"], activity["urls"])
         except Exception:  # noqa: BLE001

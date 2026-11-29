@@ -15,6 +15,7 @@
          - Cosmos DB Built-in Data Contributor on the Cosmos DB account
          - Storage Blob Data Contributor and Storage Blob Delegator on the storage account
          - Cognitive Services OpenAI User on the Foundry account (gpt-image illustrations)
+         - Cognitive Services User on the Foundry account (Microsoft-Decision model routing)
 .PARAMETER SkipFunctions
     Skip publishing the Function App.
 .PARAMETER SkipAgentRoles
@@ -64,6 +65,8 @@ function Add-AgentRoleAssignments {
         @{ Scope = $storageId; Role = 'Storage Blob Delegator' }
         # Image generation is called on the account-level endpoint, outside the project's implicit access.
         @{ Scope = $aiAccountId; Role = 'Cognitive Services OpenAI User' }
+        # The Microsoft-Decision router calls the account-level /providers/microsoft/v1/systemone route.
+        @{ Scope = $aiAccountId; Role = 'Cognitive Services User' }
     )
     foreach ($a in $assignments) {
         az role assignment create --assignee-object-id $PrincipalId --assignee-principal-type ServicePrincipal `
