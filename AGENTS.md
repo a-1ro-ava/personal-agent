@@ -8,7 +8,7 @@ This project was built with the microsoft-foundry skill. Before working on or an
 
 * `azure.yaml`: azd project: Foundry project, model deployments, hosted agent `personal-agent`, hooks
 * `src/agent/`: hosted agent (`main.py`, `agent_core/`), tests in `src/agent/tests`
-* `src/functions/`: daily collector Function App (timer 21:00 UTC = 06:00 JST), tests in `src/functions/tests`
+* `src/functions/`: daily collector Function App (timer 21:00 UTC = 06:00 JST) and topic graph refresh (`topic_refresh/`, timer 22:00 UTC), tests in `src/functions/tests`
 * `src/shared/pa_shared/`: source of truth for shared code; copies in `src/agent/pa_shared` and `src/functions/pa_shared` are refreshed by `uv run scripts/sync_shared.py` (never edit the copies)
 * `support-infra/main.bicep`: supporting resources deployed by `scripts/postprovision.ps1` (kept out of `infra/` because the `microsoft.foundry` provider compiles any Bicep under `infra/`)
 * `scripts/`: azd hooks, Foundry IQ setup, source seeding
@@ -36,7 +36,7 @@ cd src/functions && .venv/Scripts/python -m pytest -q tests
 * New agent settings are read in `src/agent/agent_core/config.py` and must be added to the agent `env` block in `azure.yaml`.
 * Bicep output names are upper-cased by `postprovision.ps1` before `azd env set`; azd `${VAR}` substitution is case-sensitive.
 * Collection targets are only registered through `approve_source_candidate`, which requires the user's approval to be quoted from their latest message.
-* Topic graph retrieval uses `content-topic-ks`/`personal-topic-kb` over the generated content index. Topic indexes are built and bound only with the foundry-iq-skills `topic-graph-build` CLI and its approval cards (state in the git-ignored `.foundry-iq/topicgraph-state`); never hand-edit the topic binding or `content-topic-ks.topicGraph`. See `docs/topic-graph.md`.
+* Topic graph retrieval uses `content-topic-ks`/`personal-topic-kb` over the generated content index. Topic indexes are built and bound only with the foundry-iq-skills `topic-graph-build` CLI; never hand-edit the topic binding or `content-topic-ks.topicGraph`. The Function App's `topic_refresh` runs the CLI unattended with `--confirm-writes` (owner pre-approved) when chunks grow by `TOPIC_GRAPH_GROWTH_RATIO`, then deletes topic indexes older than the previously bound one. Manual runs from this machine still use the approval cards (state in the git-ignored `.foundry-iq/topicgraph-state`). The CLI wheel is pinned in `scripts/fetch_topicgraph_wheel.py`. See `docs/topic-graph.md`.
 
 ## References
 

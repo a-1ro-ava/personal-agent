@@ -28,6 +28,7 @@ var rawContainerName = 'raw'
 var contentContainerName = 'content'
 var artifactsContainerName = 'artifacts'
 var deploymentContainerName = 'app-package'
+var topicGraphContainerName = 'topicgraph'
 
 var roles = {
   storageBlobDataReader: '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
@@ -102,7 +103,7 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
 }
 
 resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = [
-  for name in [ rawContainerName, contentContainerName, artifactsContainerName, deploymentContainerName ]: {
+  for name in [ rawContainerName, contentContainerName, artifactsContainerName, deploymentContainerName, topicGraphContainerName ]: {
     parent: blobService
     name: name
     properties: { publicAccess: 'None' }
@@ -242,7 +243,19 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'COSMOS_ENDPOINT', value: cosmos.properties.documentEndpoint }
         { name: 'COSMOS_DATABASE', value: cosmosDatabaseName }
         { name: 'SEARCH_ENDPOINT', value: 'https://${search.name}.search.windows.net' }
+        { name: 'SEARCH_SERVICE_NAME', value: search.name }
         { name: 'KNOWLEDGE_SOURCE_NAME', value: 'content-blob-ks' }
+        // Automatic topic graph refresh (topic_refresh/refresh.py, docs/topic-graph.md)
+        { name: 'TOPIC_GRAPH_AUTO_REFRESH', value: 'true' }
+        { name: 'TOPIC_GRAPH_GROWTH_RATIO', value: '1.5' }
+        { name: 'TOPIC_GRAPH_TENANT_ID', value: tenant().tenantId }
+        { name: 'TOPIC_GRAPH_SUBSCRIPTION_ID', value: subscription().subscriptionId }
+        { name: 'TOPIC_GRAPH_RESOURCE_GROUP', value: resourceGroup().name }
+        { name: 'TOPIC_GRAPH_MODEL_ENDPOINT', value: 'https://${aiAccount.properties.customSubDomainName}.openai.azure.com' }
+        { name: 'TOPIC_GRAPH_MODEL_DEPLOYMENT', value: 'gpt-5.4-mini' }
+        { name: 'TOPIC_GRAPH_STATE_CONTAINER', value: topicGraphContainerName }
+        { name: 'TOPIC_KNOWLEDGE_SOURCE_NAME', value: 'content-topic-ks' }
+        { name: 'TOPIC_KNOWLEDGE_BASE_NAME', value: 'personal-topic-kb' }
       ]
     }
   }
@@ -311,6 +324,17 @@ resource funcMetrics 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     principalId: functionApp.identity.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringMetricsPublisher)
+  }
+}
+
+// Function App managed identity -> name topics with the chat deployment during topic graph refresh
+resource funcAiRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: aiAccount
+  name: guid(aiAccount.id, functionApp.id, roles.cognitiveServicesOpenAIUser)
+  properties: {
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.cognitiveServicesOpenAIUser)
   }
 }
 

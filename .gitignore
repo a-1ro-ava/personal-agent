@@ -7,3 +7,4 @@ __pycache__/
 local.settings.json
 .python_packages/
 .foundry-iq/
+src/functions/vendor/

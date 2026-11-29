@@ -8,7 +8,8 @@
     Publishes the collector Function App and grants data-plane roles to the Hosted Agent identity.
 .DESCRIPTION
     Runs after `azd deploy`:
-      1. Publishes src/functions to the Flex Consumption Function App (remote build).
+      1. Publishes src/functions to the Flex Consumption Function App (remote build), after fetching the
+         pinned topic-graph-build wheel into src/functions/vendor.
       2. Resolves the principal IDs of the deployed Hosted Agent (agent identity) and grants:
          - Search Index Data Reader on the Foundry IQ search service
          - Cosmos DB Built-in Data Contributor on the Cosmos DB account
@@ -95,6 +96,8 @@ function Publish-Collector {
 
     $repoRoot = Join-Path $PSScriptRoot '..'
     uv run --quiet (Join-Path $repoRoot 'scripts' 'sync_shared.py') | Out-Null
+    uv run --quiet (Join-Path $repoRoot 'scripts' 'fetch_topicgraph_wheel.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Fetching the topic-graph-build wheel failed.' }
     Push-Location (Join-Path $repoRoot 'src' 'functions')
     try {
         Write-Host "📦 Publishing collector to $FunctionAppName..." -ForegroundColor Cyan

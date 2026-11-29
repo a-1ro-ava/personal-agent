@@ -53,6 +53,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+      - run: uv run ../../scripts/fetch_topicgraph_wheel.py
       - run: uv venv
       - run: uv pip install -r requirements.txt pytest
       # `python -m` puts src/functions on sys.path so the tests can import `collector`.

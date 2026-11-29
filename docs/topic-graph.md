@@ -1,7 +1,7 @@
 ---
 title: トピックグラフの構成と再生成
-description: Foundry IQ のトピックグラフ (プレビュー) を通常検索とは独立した知識ベースとして構成・再生成する手順と検証結果
-ms.date: 2026-11-18
+description: Foundry IQ のトピックグラフ (プレビュー) を通常検索とは独立した知識ベースとして構成し、Functions で自動再生成する仕組みと手動手順
+ms.date: 2026-11-29
 ms.topic: how-to
 ---
 
@@ -35,11 +35,36 @@ ms.topic: how-to
    uv run scripts/setup_foundry_iq.py --topic-graph
    ```
 
-3. 下記「トピックの生成と有効化」を実行し、`azd deploy` でエージェントを再デプロイします。
+3. 下記「トピックの生成と有効化」を実行し (または下記「自動再生成」の手動起動を使い)、`azd deploy` でエージェントを再デプロイします。
 
-## トピックの生成と有効化
+## 自動再生成
 
-以下では `tgb` を `topic-graph-build` の起動コマンドとして表記します。
+Function App の `daily_topic_refresh` が毎朝 7:00 JST (収集の 1 時間後) にコンテンツインデックスのチャンク数を調べ、前回の自動生成時から `TOPIC_GRAPH_GROWTH_RATIO` 倍 (既定 1.5) 以上に増えていればトピックを作り直します。自動生成の記録がまだない場合は、チャンク数が `TOPIC_GRAPH_MIN_CHUNKS` (既定 100) 以上であれば作り直します。インデクサーの実行中と、`content-topic-ks` が存在しない環境では何もしません。
+
+処理は [topic_refresh/refresh.py](../src/functions/topic_refresh/refresh.py) が `topic-graph-build` CLI を順に呼び出します。
+
+1. `plan` → `apply --confirm-writes` → `verify` で新しい世代を作成・検証します
+2. `plan-retrieval` → `configure-retrieval --confirm-writes` → `verify-retrieval` で `content-topic-ks` と `personal-topic-kb` を新しい世代に切り替えます (保存する既定値は `none`)
+3. 切り替えを確認した後、`topicgraph-personal-agent-` で始まるインデックスのうち、新しい世代と直前に使っていた世代以外を削除します
+
+> [!IMPORTANT]
+> 自動再生成では CLI の承認カードを表示しません。所有者が無人実行を事前に承認しています (2026-11-29)。直前の世代は切り戻し用に 1 つだけ残ります。
+
+| 項目               | 内容                                                                                                    |
+|--------------------|---------------------------------------------------------------------------------------------------------|
+| CLI                | `topicgraph_skills` wheel を `scripts/fetch_topicgraph_wheel.py` が固定コミットから取得し、SHA-256 を検証して `src/functions/vendor/` に置きます (git 管理外、postdeploy と CI が実行) |
+| ネイティブバイナリ | 実行時に `Azure/foundry-iq-tool-releases` の固定リリース (Linux 版) を `/tmp` に取得します                |
+| 状態               | Blob コンテナー `topicgraph` の `status.json` (最新の確認・生成・エラー) と `runs/<runId>.zip` (CLI の状態ディレクトリ。`scratch` を除く) |
+| 権限               | Function App の ID に Search Service Contributor、Search Index Data Contributor、Foundry アカウントの Cognitive Services OpenAI User |
+| 設定               | `TOPIC_GRAPH_AUTO_REFRESH` (`false` で停止)、`TOPIC_GRAPH_GROWTH_RATIO`、`TOPIC_GRAPH_MIN_CHUNKS`、`TOPIC_GRAPH_MODEL_DEPLOYMENT` (トピック名付け、既定 `gpt-5.4-mini`) |
+
+手動で起動するには関数キーを付けて `POST https://<function-app>.azurewebsites.net/api/topic-graph/refresh` を呼び出します。本文 `{"force": true}` で増加量にかかわらず作り直します。生成には数分かかるため、要求はキュー `topicgraph-refresh` を経由して実行され (再試行なし)、結果は `GET /api/topic-graph/status` で確認します。
+
+失敗した場合は `status.json` の `lastError` に段階 (`stage`) と CLI のエラーコードが残り、旧世代は削除されません。途中まで作成されたインデックスは、次に成功した実行で削除されます。
+
+## トピックの生成と有効化 (手動)
+
+自動再生成を使わずにこの PC から作り直す場合の手順です。以下では `tgb` を `topic-graph-build` の起動コマンドとして表記します。
 
 ```text
 tgb = <python> -I <plugin-root>\graph\runtime\bootstrap.py run topicgraph topic-graph-build
@@ -55,10 +80,7 @@ tgb = <python> -I <plugin-root>\graph\runtime\bootstrap.py run topicgraph topic-
 
 ## 再生成
 
-日次収集で追加された文書は、トピックインデックスを作り直すまでトピックに属しません。チャンク数が大きく増えたとき (目安として 2 倍、または推奨値の 2,000 件に達したとき) に、上記「トピックの生成と有効化」を新しい世代で再実行してください。旧世代のインデックスは残るため、不要になったら `generations` と `plan-retire` で確認してから削除します。
-
-> [!NOTE]
-> 再生成は承認カードによる確認が前提のため、Functions による自動化は行っていません。
+日次収集で追加された文書は、トピックインデックスを作り直すまでトピックに属しません。通常は上記「自動再生成」が増加量に応じて作り直します。手動で作り直す場合は上記「トピックの生成と有効化 (手動)」を新しい世代で再実行し、旧世代は `generations` と `plan-retire` で確認してから削除します。手動で作った世代も、次に自動再生成が成功したときに直前の世代でなければ削除されます。
 
 ## 検証結果 (2026-11-18)
 

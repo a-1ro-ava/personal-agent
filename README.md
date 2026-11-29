@@ -1,7 +1,7 @@
 ---
 title: パーソナル情報収集エージェント
 description: Microsoft Agent Framework で実装し Foundry Hosted Agent として動かす個人向け情報収集・調査エージェント
-ms.date: 2026-11-18
+ms.date: 2026-11-29
 ms.topic: overview
 ---
 
@@ -27,7 +27,9 @@ ms.topic: overview
         │                    content/ (正規化 Markdown) ◀─┘
         └─▶ items / runs (Cosmos DB) ─▶ indexer 実行 ─▶ Foundry IQ (content-blob-ks / personal-kb)
                                                            └─ 同じインデックスを content-topic-ks / personal-topic-kb
-                                                              がトピックインデックス付きで参照 (トピック再生成は手動)
+                                                              がトピックインデックス付きで参照
+
+[Functions 07:00 JST] チャンク数が前回生成時の 1.5 倍以上 ─▶ topic-graph-build でトピックを再生成し切り替え
 
 [Hosted Agent] ユーザー ─▶ explore_topics (トピックグラフ) ─▶ search_knowledge (通常検索)
                         ─▶ web_research (検索専用モデルで Web 検索し要約) ─▶ 回答 (出典付き) ─▶ save_html_report (artifacts/)
@@ -89,7 +91,7 @@ cd src/functions; .\.venv\Scripts\python.exe -m pytest -q tests
 * 収集対象の追加は、エージェントとの会話で候補を提案させ、候補 ID を示して承認する方法を基本とします
 * 初期登録を追加するには `config/sources.seed.json` を編集して `uv run scripts/seed_sources.py` を実行します
 * HTML レポートと図解は `artifacts` コンテナに保存され、24 時間有効な読み取り専用リンク (ユーザー委任 SAS) が返されます。`REPORT_LINK_HOURS=0` でリンク発行を無効化できます
-* トピックグラフは日次収集では更新されません。チャンク数が大きく増えたら [docs/topic-graph.md](docs/topic-graph.md) の手順で新しい世代を生成します
+* トピックグラフは毎朝 7:00 JST にチャンク数の増加を確認し、前回の自動生成時から 1.5 倍以上に増えていれば自動で作り直します。状態は `GET /api/topic-graph/status`、手動起動は `POST /api/topic-graph/refresh` (関数キー必須、`{"force": true}` で強制) です ([docs/topic-graph.md](docs/topic-graph.md))
 
 ## 設計上の判断
 
@@ -104,6 +106,7 @@ cd src/functions; .\.venv\Scripts\python.exe -m pytest -q tests
 
 ## 未対応・検証中の事項
 
-* トピックグラフは構成済みですが、データ量が推奨値を下回るため品質効果は未評価です。再生成は承認カードを伴う手動操作です ([docs/topic-graph.md](docs/topic-graph.md))
+* トピックグラフの自動再生成は承認カードを省略して実行します (所有者が事前承認)。新しい世代へ切り替えた後、直前の世代より古いトピックインデックスを削除します ([docs/topic-graph.md](docs/topic-graph.md))
+* トピックグラフはデータ量が推奨値 (2,000 チャンク) を下回るため、品質効果は未評価です
 * Voice Live との音声連携は未実装です (要件の検証ステップ 9)
 * 収集元の削除 (ソース側で消えた記事) の反映は未実装です
