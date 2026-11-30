@@ -15,6 +15,7 @@ from pydantic import Field
 from pa_shared.sources import SOURCE_KINDS, InvalidSourceError
 
 from .activity_log import ILLUSTRATION_COUNT_KEY, LAST_USER_TEXT_KEY, SESSION_ID_KEY
+from .browser_probe import BrowserProbe, BrowserProbeError
 from .config import Settings
 from .illustrations import (
     MAX_ILLUSTRATIONS_PER_TURN,
@@ -61,11 +62,26 @@ class Services:
     reports: ReportWriter | None
     researcher: WebResearcher | None = None
     illustrator: IllustrationGenerator | None = None
+    browser_probe: BrowserProbe | None = None
 
 
 def build_tools(svc: Services) -> list[Any]:
     """Create the tool functions bound to the given services."""
     tools: list[Any] = []
+
+    if svc.browser_probe is not None:
+        browser_probe = svc.browser_probe
+
+        @tool(approval_mode="never_require")
+        async def test_browser_automation() -> str:
+            """Playwright の公開デモページで Browser Automation の接続を検証する。認証や情報収集には使用しない。"""
+            try:
+                return _json(await browser_probe.run())
+            except* BrowserProbeError as exc:
+                logger.warning("Browser Automation test failed: %s", exc)
+            return _json({"error": "Browser Automation test failed."})
+
+        tools.append(test_browser_automation)
 
     if svc.researcher is not None:
         researcher = svc.researcher

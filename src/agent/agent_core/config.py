@@ -38,6 +38,7 @@ class Settings:
     light_model: str
     writing_model: str
     router_min_confidence: float
+    browser_toolbox_name: str
 
     @property
     def routing_enabled(self) -> bool:
@@ -94,4 +95,5 @@ class Settings:
             light_model=_env("LIGHT_MODEL_DEPLOYMENT_NAME"),
             writing_model=_env("WRITING_MODEL_DEPLOYMENT_NAME"),
             router_min_confidence=float(_env("ROUTER_MIN_CONFIDENCE", "0.6") or 0),
+            browser_toolbox_name=_env("BROWSER_TOOLBOX_NAME"),
         )

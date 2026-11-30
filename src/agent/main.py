@@ -20,6 +20,7 @@ from azure.identity.aio import DefaultAzureCredential as AsyncDefaultAzureCreden
 from dotenv import load_dotenv
 
 from agent_core.activity_log import ActivityLoggingMiddleware
+from agent_core.browser_probe import BrowserProbe
 from agent_core.config import Settings
 from agent_core.history import HistoryRepairMiddleware
 from agent_core.illustrations import IllustrationDisplayMiddleware, IllustrationGenerator, create_image_client
@@ -63,6 +64,9 @@ def build_agent(settings: Settings) -> Agent:
         reports=reports,
         researcher=researcher,
         illustrator=illustrator,
+        browser_probe=BrowserProbe(settings.project_endpoint, settings.browser_toolbox_name, async_credential)
+        if settings.browser_toolbox_name
+        else None,
     )
     tools = build_tools(services)
     if settings.web_search_enabled and researcher is None:

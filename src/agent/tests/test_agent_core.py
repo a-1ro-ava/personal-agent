@@ -7,13 +7,16 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from agent_framework import AgentResponse, AgentSession, Content, FunctionInvocationContext, Message
 
 from agent_core.activity_log import LAST_USER_TEXT_KEY, ROUTING_METADATA_KEY, ActivityLoggingMiddleware, extract_activity
+from agent_core.browser_probe import BrowserProbe, BrowserProbeError, PUBLIC_TEST_URL, _tool_name
 from agent_core.config import Settings
 from agent_core.history import drop_unpaired_tool_calls
 from agent_core.illustrations import (
@@ -454,3 +457,83 @@ def test_routing_eval_recommends_middle_of_best_plateau_above_floor():
     assert by_threshold[0.9]["lateral"] == 0.25  # light answered by writing
     # 0.3 is excluded by the floor and 0.5 by quality risk; 0.6-0.9 tie, so the plateau middle (lower) wins.
     assert module.recommend(rows, 0.02, 0.5)["threshold"] == 0.7
+
+
+@pytest.mark.parametrize("navigate_fails", [False, True])
+async def test_public_browser_probe_closes_session(monkeypatch: pytest.MonkeyPatch, navigate_fails: bool):
+    calls = []
+
+    @asynccontextmanager
+    async def transport(url, *, headers, timeout):
+        assert url == "https://project.example/toolboxes/test/mcp?api-version=v1"
+        assert headers == {"Authorization": "Bearer token"}
+        yield None, None, None
+
+    class Session:
+        def __init__(self, read, write):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def initialize(self):
+            pass
+
+        async def list_tools(self):
+            names = ("create_browser_session", "browser_navigate", "browser_snapshot", "close_browser_session")
+            return SimpleNamespace(tools=[SimpleNamespace(name=f"browser___{name}") for name in names])
+
+        async def call_tool(self, name, arguments):
+            calls.append((name, arguments))
+            if name.endswith("close_browser_session"):
+                return SimpleNamespace(isError=False, content=[])
+            if name.endswith("create_browser_session"):
+                text = '{"browserSessionId":"session","liveViewUrl":"sensitive"}'
+            elif name.endswith("browser_navigate") and navigate_fails:
+                raise BrowserProbeError("navigation failed")
+            else:
+                text = "Example Domain"
+            return SimpleNamespace(isError=False, content=[SimpleNamespace(type="text", text=text)])
+
+    class Credential:
+        async def get_token(self, scope):
+            assert scope == "https://ai.azure.com/.default"
+            return SimpleNamespace(token="token")
+
+    monkeypatch.setattr("agent_core.browser_probe.streamablehttp_client", transport)
+    monkeypatch.setattr("agent_core.browser_probe.ClientSession", Session)
+    probe = BrowserProbe("https://project.example", "test", Credential())  # type: ignore[arg-type]
+    if navigate_fails:
+        with pytest.raises(BrowserProbeError, match="navigation failed"):
+            await probe.run()
+    else:
+        assert await probe.run() == {"url": PUBLIC_TEST_URL, "snapshot": "Example Domain"}
+    assert calls[1][1] == {"browserSessionId": "session", "url": PUBLIC_TEST_URL}
+    assert calls[-1] == ("browser___close_browser_session", {"browserSessionId": "session"})
+
+
+def test_browser_probe_rejects_ambiguous_tool_names():
+    with pytest.raises(BrowserProbeError, match="exactly one"):
+        _tool_name(["a___browser_navigate", "b___browser_navigate"], "browser_navigate")
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+async def test_browser_tool_reports_probe_failures(grouped: bool):
+    class FailedProbe:
+        async def run(self):
+            error = BrowserProbeError("Browser Automation returned a tool error.")
+            if grouped:
+                raise ExceptionGroup("MCP task group", [error])
+            raise error
+
+    services = Services(
+        settings=Settings.from_env(), knowledge=None, store=None, reports=None,
+        browser_probe=FailedProbe(),  # type: ignore[arg-type]
+    )
+    [tool_fn] = [t for t in build_tools(services) if getattr(t, "name", "") == "test_browser_automation"]
+    result = await tool_fn.invoke(arguments={})
+    text = result if isinstance(result, str) else "".join(c.text or "" for c in result)
+    assert json.loads(text) == {"error": "Browser Automation test failed."}

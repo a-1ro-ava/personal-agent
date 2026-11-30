@@ -24,7 +24,7 @@ hooks:
     postdeploy:
         windows:
             shell: pwsh
-            run: ./scripts/postdeploy.ps1
+            run: ./scripts/postdeploy.ps1 -SkipFunctions:($env:PERSONAL_AGENT_SKIP_FUNCTIONS_DEPLOY -eq '1')
             interactive: false
             continueOnError: false
 services:
@@ -120,6 +120,7 @@ services:
                 memory: 2Gi
         env:
             PYTHONNOUSERSITE: "1"
+            BROWSER_TOOLBOX_NAME: ${BROWSER_TOOLBOX_NAME=}
             AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
             ROUTER_MODEL_DEPLOYMENT_NAME: decision-1.1
             LIGHT_MODEL_DEPLOYMENT_NAME: gpt-6-luna
